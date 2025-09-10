@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>اختبار محطات تحويل</title>
+  <style>
+    :root{
+      --bg:#f0f0f0; --card:#ffffff; --ink:#222; --muted:#555;
+      --primary:#4CAF50; --danger:#e53935; --border:#ddd;
+      --shadow:0 4px 12px rgba(0,0,0,.1); --radius:12px;
+      --btn-bg:#e0e0e0; --btn-text:#222;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Cairo,Noto Kufi Arabic,sans-serif}
+    .container{max-width:900px;margin:auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+    header img#logo{height:80px;object-fit:contain;display:none}
+    header h1{flex:1;text-align:center;font-size:26px;font-weight:800;margin:0}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+    .btn{appearance:none;border:1px solid var(--border);background:var(--btn-bg);color:var(--btn-text);padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+    .btn:hover{filter:brightness(0.95)}
+    .btn-primary{background:var(--primary);color:#fff;border-color:transparent}
+    .btn-danger{background:var(--danger);color:#fff;border-color:transparent}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+    .meta{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px;margin:6px 0 12px;flex-wrap:wrap;justify-content:center}
+    .pill{padding:4px 8px;border:1px solid var(--border);border-radius:999px;background:#fafafa}
+    .question{font-size:20px;margin:0;text-align:center}
+    .answers{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+    .ans{appearance:none;border:1px solid var(--border);background:var(--btn-bg);color:var(--btn-text);padding:12px;border-radius:10px;text-align:center;cursor:pointer;font-weight:600}
+    .ans:disabled{opacity:.8;cursor:not-allowed}
+    .ans.correct{background:var(--primary)!important;color:#fff;border-color:transparent}
+    .ans.wrong{background:var(--danger)!important;color:#fff;border-color:transparent}
+    .controls{margin-top:10px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:10px;border-bottom:1px solid var(--border);text-align:start}
+    th{color:var(--muted);font-weight:700}
+    tr:last-child td{border-bottom:none}
+    .summary{margin-top:16px}
+    .status-ok{color:var(--primary);font-weight:700}
+    .status-bad{color:var(--danger);font-weight:700}
+    .admin-title{margin-top:0;text-align:center}
+    .logo-controls{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:6px 0 12px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img id="logo" alt="شعار">
+      <h1>اختبار محطات تحويل</h1>
+    </header>
+
+    <!-- Top toolbar: unified start/restart; no extra restart button -->
+    <div class="toolbar" id="topToolbar">
+      <button id="startOrRestartBtn" class="btn btn-primary">▶️ بدء الاختبار</button>
+      <button id="adminBtn" class="btn">🛠️ الإدارة</button>
+      <button id="exportBtn" class="btn">💾 تصدير</button>
+      <button id="importBtn" class="btn">📥 استيراد</button>
+      <input id="importFile" type="file" accept="application/json,.json" style="display:none">
+    </div>
+
+    <section class="card" aria-live="polite">
+      <div class="meta">
+        <span class="pill" id="progress">0 / 0</span>
+        <span class="pill" id="scorePill">النتيجة: 0</span>
+        <span class="pill" id="timerPill">⏱️ 00:30</span>
+      </div>
+      <h2 id="qText" class="question">اضغط بدء الاختبار لبدء الأسئلة.</h2>
+      <div id="answers" class="answers"></div>
+
+      <!-- Controls row with stable positions -->
+      <div class="controls" id="controlsRow">
+        <button id="nextBtn" class="btn btn-primary" style="display:none">➡️ التالي</button>
+        <button id="endBtn" class="btn btn-danger" style="display:none">⛔ إنهاء الاختبار</button>
+        <button id="reviewBtn" class="btn" style="display:none">📊 عرض الملخص</button>
+      </div>
+
+      <div id="summary" class="summary" style="display:none"></div>
+    </section>
+
+    <!-- Admin Panel (password protected) -->
+    <aside class="card" id="adminCard" hidden>
+      <h3 class="admin-title">لوحة الإدارة</h3>
+      <div class="toolbar" style="justify-content:center;margin-bottom:8px">
+        <button id="exitAdminBtn" class="btn">🔒 إغلاق</button>
+        <!-- Reset only in admin -->
+        <button id="resetBtn" class="btn btn-danger">♻️ إعادة ضبط الأسئلة</button>
+      </div>
+
+      <!-- Logo controls ONLY in admin -->
+      <div class="logo-controls">
+        <input id="logoFile" type="file" accept="image/*" style="display:none">
+        <button id="pickLogoBtn" class="btn">🖼️ اختيار شعار</button>
+        <button id="removeLogoBtn" class="btn btn-danger">🗑️ إزالة الشعار</button>
+        <span class="pill">سيُحفظ الشعار محليًا</span>
+      </div>
+
+      <div class="card" style="padding:12px">
+        <details open>
+          <summary class="btn" style="display:inline-flex">➕ إضافة سؤال جديد</summary>
+          <div style="margin-top:12px;">
+            <div class="answers">
+              <input id="addQ" class="btn" style="text-align:start" type="text" placeholder="نص السؤال" />
+              <input id="addA1" class="btn" style="text-align:start" type="text" placeholder="الإجابة 1" />
+              <input id="addA2" class="btn" style="text-align:start" type="text" placeholder="الإجابة 2" />
+              <input id="addA3" class="btn" style="text-align:start" type="text" placeholder="الإجابة 3" />
+            </div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px">
+              <span>الإجابة الصحيحة:</span>
+              <label><input type="radio" name="addCorrect" value="0" checked> 1</label>
+              <label><input type="radio" name="addCorrect" value="1"> 2</label>
+              <label><input type="radio" name="addCorrect" value="2"> 3</label>
+            </div>
+            <div class="toolbar" style="justify-content:center;margin-top:8px">
+              <button id="addBtn" class="btn btn-primary">✅ حفظ</button>
+              <button id="clearAdd" class="btn">🧹 تفريغ</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card" style="padding:12px">
+        <div style="margin-bottom:8px">
+          <label>البحث</label>
+          <input id="searchInput" class="btn" style="width:100%;text-align:start" type="text" placeholder="اكتب للبحث..." />
+        </div>
+        <div style="overflow:auto">
+          <table aria-label="جدول الأسئلة">
+            <thead><tr><th style="width:40px">#</th><th>السؤال</th><th>الإجابات (✅ الصحيحة)</th><th style="width:120px">إجراءات</th></tr></thead>
+            <tbody id="qTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // ===== شعار (داخل الإدارة فقط) =====
+    const logoEl = document.getElementById('logo');
+    const pickLogoBtn = document.getElementById('pickLogoBtn');
+    const removeLogoBtn = document.getElementById('removeLogoBtn');
+    const logoFile = document.getElementById('logoFile');
+    function loadLogo(){
+      try{
+        const data = localStorage.getItem('logo_data');
+        if(data){ logoEl.src = data; logoEl.style.display='block'; }
+        else{ logoEl.removeAttribute('src'); logoEl.style.display='none'; }
+      }catch{}
+    }
+    function saveLogo(dataUrl){ try{ localStorage.setItem('logo_data', dataUrl);}catch{} loadLogo(); }
+    function removeLogo(){ try{ localStorage.removeItem('logo_data'); }catch{} loadLogo(); }
+    pickLogoBtn && pickLogoBtn.addEventListener('click', ()=> logoFile.click());
+    logoFile && logoFile.addEventListener('change', e=>{
+      const f=e.target.files[0]; if(!f) return;
+      const r=new FileReader(); r.onload=()=> saveLogo(r.result); r.readAsDataURL(f);
+    });
+    removeLogoBtn && removeLogoBtn.addEventListener('click', removeLogo);
+    loadLogo();
+
+    // ===== إعدادات الاختبار =====
+    const QUESTION_TIME_SEC = 30;
+    const DEFAULTS = [
+      { question: "الغرض الرئيسي من محطة التحويل هو:", answers:[
+        {text:"تحويل جهود الطاقة وتوزيعها بأمان", isCorrect:true},
+        {text:"زيادة التردد الكهربائي", isCorrect:false},
+        {text:"تخزين الطاقة لفترات طويلة", isCorrect:false}
+      ]},
+      { question: "أي جهاز يُستخدم لعزل وفصل الدائرة أثناء الأعطال؟", answers:[
+        {text:"قاطع الدائرة Circuit Breaker", isCorrect:true},
+        {text:"محول التيار CT", isCorrect:false},
+        {text:"المجمع (البس بار) Busbar", isCorrect:false}
+      ]},
+      { question: "وظيفة محول التيار CT هي:", answers:[
+        {text:"قياس التيار وحماية المرحلات", isCorrect:true},
+        {text:"رفع الجهد للنقل لمسافات بعيدة", isCorrect:false},
+        {text:"تبديل مسارات الطاقة بين الخطوط", isCorrect:false}
+      ]},
+      { question: "محول الجهد VT/PT يُستخدم في:", answers:[
+        {text:"قياس الجهد وتغذية دوائر القياس", isCorrect:true},
+        {text:"تبديل الأحمال تلقائيًا", isCorrect:false},
+        {text:"تعويض القدرة غير الفعالة", isCorrect:false}
+      ]},
+      { question: "وسط العزل الشائع في القواطع الحديثة هو:", answers:[
+        {text:"غاز SF6", isCorrect:true},
+        {text:"الهواء فقط", isCorrect:false},
+        {text:"البخار", isCorrect:false}
+      ]},
+      { question: "الغرض من نظام التأريض في المحطة:", answers:[
+        {text:"تصريف تيارات العطل وحماية الأشخاص والمعدات", isCorrect:true},
+        {text:"تقليل استهلاك الطاقة", isCorrect:false},
+        {text:"رفع كفاءة المحولات", isCorrect:false}
+      ]},
+      { question: "البس بار (Busbar) هو:", answers:[
+        {text:"موصل رئيسي لتجميع وتوزيع الطاقة داخل المحطة", isCorrect:true},
+        {text:"نوع من القواطع الزيتية", isCorrect:false},
+        {text:"مرحّل حماية من زيادة الجهد", isCorrect:false}
+      ]},
+      { question: "أي مما يلي عنصر حماية؟", answers:[
+        {text:"مرحّل التفاضلي Differential Relay", isCorrect:true},
+        {text:"قضيب التوزيع", isCorrect:false},
+        {text:"الممانع Shunt Reactor", isCorrect:false}
+      ]},
+      { question: "عند حدوث قصر على الخط، الإجراء الصحيح تلقائيًا هو:", answers:[
+        {text:"فتح القاطع المتأثر لعزل العطل", isCorrect:true},
+        {text:"رفع الجهد لتعويض العطل", isCorrect:false},
+        {text:"تحويل الحمل إلى القاطع نفسه", isCorrect:false}
+      ]},
+      { question: "فحص وصيانة القواطع دوريًا يهدف إلى:", answers:[
+        {text:"ضمان سرعة الفصل وموثوقية العزل", isCorrect:true},
+        {text:"زيادة سعة التحمل الحراري للبس بار", isCorrect:false},
+        {text:"رفع القدرة الاسمية للمحول", isCorrect:false}
+      ]}
+    ];
+
+    // ===== حالة الجلسة =====
+    let store=[], questions=[], order=[], idx=0, score=0;
+    let timerId=null, timeLeft=QUESTION_TIME_SEC, running=false;
+    const history=[];
+    const qText=document.getElementById('qText');
+    const answersDiv=document.getElementById('answers');
+    const progressPill=document.getElementById('progress');
+    const scorePill=document.getElementById('scorePill');
+    const timerPill=document.getElementById('timerPill');
+    const startOrRestartBtn=document.getElementById('startOrRestartBtn');
+    const nextBtn=document.getElementById('nextBtn');
+    const endBtn=document.getElementById('endBtn');
+    const reviewBtn=document.getElementById('reviewBtn');
+    const summaryDiv=document.getElementById('summary');
+    const importBtn=document.getElementById('importBtn');
+    const importFile=document.getElementById('importFile');
+    const exportBtn=document.getElementById('exportBtn');
+
+    const save=()=>{ try{ localStorage.setItem('sub_q', JSON.stringify(store)); }catch{} };
+    const load=()=>{
+      try{ const raw=localStorage.getItem('sub_q'); if(!raw) return structuredClone(DEFAULTS);
+           const arr=JSON.parse(raw); return normalize(arr);
+      }catch{return structuredClone(DEFAULTS)}
+    };
+    function normalize(arr){
+      return arr.map(q=>{
+        if(!q||typeof q!=='object')return null;
+        const question=String(q.question??'').trim();
+        let answers=Array.isArray(q.answers)? q.answers.slice(0,3): [];
+        answers=answers.map(a=> (typeof a==='object'&&'text'in a)? {text:String(a.text??''), isCorrect:!!a.isCorrect} : {text:String(a??''), isCorrect:false});
+        while(answers.length<3) answers.push({text:'—', isCorrect:false});
+        if(!answers.some(a=>a.isCorrect)) answers[0].isCorrect=true;
+        return {question, answers:answers.slice(0,3)};
+      }).filter(Boolean);
+    }
+    function shuffleInPlace(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+
+    function startTimer(){
+      stopTimer(); timeLeft=QUESTION_TIME_SEC; updateTimerPill();
+      timerId=setInterval(()=>{ timeLeft--; updateTimerPill(); if(timeLeft<=0){ stopTimer(); autoReveal(); } },1000);
+    }
+    function stopTimer(){ if(timerId){ clearInterval(timerId); timerId=null; } }
+    function updateTimerPill(){ const m=String(Math.floor(timeLeft/60)).padStart(2,'0'); const s=String(timeLeft%60).padStart(2,'0'); timerPill.textContent=`⏱️ ${m}:${s}`; }
+
+    function setTopState(){
+      if(running){
+        startOrRestartBtn.textContent = "🔄 إعادة الاختبار";
+      }else{
+        startOrRestartBtn.textContent = "▶️ بدء الاختبار";
+      }
+    }
+
+    function start(){
+      running=true; setTopState();
+      summaryDiv.style.display='none'; summaryDiv.textContent=''; reviewBtn.style.display='none';
+      const base=load(); store=base; save();
+      questions=base.map(q=>({question:q.question, answers:q.answers.map(a=>({text:a.text,isCorrect:a.isCorrect}))}));
+      order=[...Array(questions.length).keys()]; shuffleInPlace(order); questions.forEach(q=>shuffleInPlace(q.answers));
+      idx=0; score=0; history.length=0; scorePill.textContent=`النتيجة: ${score}`;
+      endBtn.style.display='inline-flex';
+      render();
+    }
+    function render(){
+      answersDiv.textContent=''; stopTimer();
+      if(idx>=order.length){
+        running=false; setTopState();
+        qText.textContent=`انتهى الاختبار! نتيجتك: ${score} من ${order.length}`;
+        nextBtn.style.display='none';
+        endBtn.style.display='none';
+        reviewBtn.style.display='inline-flex';
+        return;
+      }
+      const q=questions[order[idx]];
+      progressPill.textContent=`${idx+1} / ${order.length}`;   /* <-- fixed bug */
+      qText.textContent=q.question;
+      q.answers.forEach((a,i)=>{ const b=document.createElement('button'); b.className='ans'; b.textContent=a.text; b.addEventListener('click',()=>choose(i)); answersDiv.appendChild(b); });
+      nextBtn.style.display='none';
+      endBtn.style.display='inline-flex';
+      reviewBtn.style.display='none';
+      startTimer();
+    }
+    function choose(i){
+      stopTimer();
+      const q=questions[order[idx]]; const btns=[...answersDiv.querySelectorAll('button')]; btns.forEach(b=>b.disabled=true);
+      const correctIdx=q.answers.findIndex(a=>a.isCorrect); const isOk=q.answers[i]?.isCorrect;
+      if(isOk){ btns[i].classList.add('correct'); score++; scorePill.textContent=`النتيجة: ${score}`; }
+      else{ btns[i].classList.add('wrong'); if(correctIdx>=0) btns[correctIdx].classList.add('correct'); }
+      history.push({ q:q.question, options:q.answers.map(a=>a.text), correctIndex:correctIdx, chosenIndex:i });
+      nextBtn.style.display='inline-flex';
+    }
+    function autoReveal(){
+      const q=questions[order[idx]]; const btns=[...answersDiv.querySelectorAll('button')]; btns.forEach(b=>b.disabled=true);
+      const correctIdx=q.answers.findIndex(a=>a.isCorrect); if(correctIdx>=0) btns[correctIdx].classList.add('correct');
+      history.push({ q:q.question, options:q.answers.map(a=>a.text), correctIndex:correctIdx, chosenIndex:-1 });
+      nextBtn.style.display='inline-flex';
+    }
+    function endTest(){ idx = order.length; render(); }
+    function restart(){ start(); }
+
+    startOrRestartBtn.addEventListener('click', ()=>{ if(running){ restart(); } else { start(); } });
+    nextBtn.addEventListener('click', ()=>{ idx++; render(); });
+    reviewBtn.addEventListener('click', showSummary);
+    endBtn.addEventListener('click', endTest);
+
+    function showSummary(){
+      summaryDiv.style.display='block'; summaryDiv.innerHTML='';
+      const h=document.createElement('h3'); h.textContent='الملخّص التفصيلي'; summaryDiv.appendChild(h);
+      const table=document.createElement('table'); table.innerHTML="<thead><tr><th style='width:40px'>#</th><th>السؤال</th><th>إجابتك</th><th>الصحيحة</th><th>الحالة</th></tr></thead>";
+      const tbody=document.createElement('tbody');
+      history.forEach((row,i)=>{
+        const your=row.chosenIndex>=0? row.options[row.chosenIndex] : '— (انتهى الوقت)';
+        const corr=row.correctIndex>=0? row.options[row.correctIndex] : '—';
+        const ok=row.chosenIndex===row.correctIndex && row.chosenIndex>=0;
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${i+1}</td><td>${row.q}</td><td>${your}</td><td>${corr}</td><td class='${ok?"status-ok":"status-bad"}'>${ok?"صحيح":"خطأ"}</td>`;
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody); summaryDiv.appendChild(table);
+    }
+
+    // ===== إدارة مع كلمة سر =====
+    const adminBtn=document.getElementById('adminBtn');
+    const adminCard=document.getElementById('adminCard');
+    const searchInput=document.getElementById('searchInput');
+    const qTbody=document.getElementById('qTbody');
+    const addQ=document.getElementById('addQ');
+    const addA1=document.getElementById('addA1');
+    const addA2=document.getElementById('addA2');
+    const addA3=document.getElementById('addA3');
+    const addBtn=document.getElementById('addBtn');
+    const clearAdd=document.getElementById('clearAdd');
+    const resetBtn=document.getElementById('resetBtn');
+
+    let adminUnlocked = false;
+    adminBtn.addEventListener('click', ()=>{
+      if(!adminUnlocked){
+        const code = prompt('أدخل كلمة السر:', '');
+        if(code !== 'saeed'){ alert('كلمة السر غير صحيحة'); return; }
+        adminUnlocked = true;
+      }
+      adminCard.hidden = false;
+      renderTable();
+    });
+    document.getElementById('exitAdminBtn').addEventListener('click', ()=> adminCard.hidden=true);
+
+    function renderTable(){
+      qTbody.textContent=''; const rows=load(); const key=(searchInput.value||'').trim();
+      const list= key? rows.filter(q=> q.question.includes(key) || q.answers.some(a=>a.text.includes(key)) ) : rows;
+      list.forEach((q,i)=>{
+        const tr=document.createElement('tr');
+        const td1=document.createElement('td'); td1.textContent=String(i+1);
+        const td2=document.createElement('td'); td2.textContent=q.question;
+        const td3=document.createElement('td'); const ul=document.createElement('ul'); ul.style.margin='0'; ul.style.paddingInlineStart='18px';
+        q.answers.forEach(a=>{ const li=document.createElement('li'); li.textContent=a.text+(a.isCorrect?' ✅':''); ul.appendChild(li); }); td3.appendChild(ul);
+        const td4=document.createElement('td'); const edit=document.createElement('button'); edit.className='btn'; edit.textContent='✏️ تعديل'; edit.addEventListener('click', ()=>editRow(i));
+        const del=document.createElement('button'); del.className='btn btn-danger'; del.textContent='🗑️ حذف'; del.style.marginInlineStart='6px'; del.addEventListener('click', ()=>delRow(i));
+        td4.append(edit, del); tr.append(td1,td2,td3,td4); qTbody.appendChild(tr);
+      });
+    }
+    searchInput && searchInput.addEventListener('input', renderTable);
+    function editRow(i){
+      const rows=load(); const q=rows[i]; if(!q) return;
+      const nq=prompt('نص السؤال:', q.question) ?? q.question;
+      const a1=prompt('الإجابة 1:', q.answers[0].text) ?? q.answers[0].text;
+      const a2=prompt('الإجابة 2:', q.answers[1].text) ?? q.answers[1].text;
+      const a3=prompt('الإجابة 3:', q.answers[2].text) ?? q.answers[2].text;
+      const c=parseInt(prompt('رقم الإجابة الصحيحة (1-3):', (q.answers.findIndex(a=>a.isCorrect)+1)),10);
+      if(!nq.trim()||!a1.trim()||!a2.trim()||!a3.trim()||!(c>=1&&c<=3)){ alert('بيانات غير صالحة'); return; }
+      rows[i]={question:nq.trim(), answers:[{text:a1.trim(),isCorrect:c===1},{text:a2.trim(),isCorrect:c===2},{text:a3.trim(),isCorrect:c===3}]};
+      store=rows; save(); renderTable();
+    }
+    function delRow(i){ const rows=load(); if(!rows[i]) return; if(!confirm('تأكيد حذف السؤال؟')) return; rows.splice(i,1); store=rows; save(); renderTable(); }
+    addBtn.addEventListener('click', addRow);
+    function addRow(){
+      const q=(addQ.value||'').trim(), a1=(addA1.value||'').trim(), a2=(addA2.value||'').trim(), a3=(addA3.value||'').trim();
+      const radios=document.querySelectorAll('input[name="addCorrect"]'); let c=0; radios.forEach(r=>{ if(r.checked) c=parseInt(r.value,10); });
+      if(!q||!a1||!a2||!a3){ alert('املأ كل الحقول'); return; }
+      const rows=load(); rows.push({question:q, answers:[{text:a1,isCorrect:c===0},{text:a2,isCorrect:c===1},{text:a3,isCorrect:c===2}]});
+      store=rows; save(); addQ.value=addA1.value=addA2.value=addA3.value=''; document.querySelector('input[name="addCorrect"][value="0"]').checked=true; renderTable(); alert('تمت إضافة السؤال.');
+    }
+    clearAdd.addEventListener('click', ()=>{ addQ.value=addA1.value=addA2.value=addA3.value=''; document.querySelector('input[name="addCorrect"][value="0"]').checked=true; });
+    resetBtn.addEventListener('click', ()=>{
+      if(!confirm('سيتم مسح الأسئلة المخصصة واسترجاع الافتراضية. متابعة؟')) return;
+      try{ localStorage.removeItem('sub_q'); }catch{}
+      store = structuredClone(DEFAULTS); save(); alert('تمت إعادة الضبط.');
+      renderTable();
+    });
+
+    // ===== تصدير/استيراد =====
+    const exportBtnEl = exportBtn;
+    exportBtnEl.addEventListener('click', ()=>{
+      try{
+        const data = load();
+        const stamp = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+        const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `substations-questions-${stamp}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(()=> URL.revokeObjectURL(url), 400);
+      }catch(err){ alert('تعذّر التصدير: ' + err.message); }
+    });
+
+    importBtn.addEventListener('click', ()=> importFile.click());
+    importFile.addEventListener('change', (e)=>{
+      const f = e.target.files && e.target.files[0];
+      if(!f) return;
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        try{
+          const parsed = JSON.parse(reader.result);
+          if(!Array.isArray(parsed)) throw new Error('الملف ليس مصفوفة أسئلة');
+          const incoming = normalize(parsed);
+          const base = load();
+          const keyOf = (q)=> q.question.trim()+'||'+q.answers.map(a=>a.text).sort().join('|');
+          const seen = new Set(base.map(keyOf));
+          let added=0;
+          incoming.forEach(q=>{ const k=keyOf(q); if(!seen.has(k)){ base.push(q); seen.add(k); added++; } });
+          store=base; save(); alert(`تم استيراد ${added} سؤالًا جديدًا.`);
+          if(!document.getElementById('adminCard').hidden) renderTable();
+        }catch(err){ alert('فشل الاستيراد: '+err.message); }
+      };
+      reader.readAsText(f);
+      e.target.value = '';
+    });
+
+    // بدء أولي
+    (function init(){ store=load(); save(); setTopState(); })();
+  </script>
+</body>
+</html>
